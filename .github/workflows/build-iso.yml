@@ -27,16 +27,21 @@ jobs:
 
       - name: Extract and inspect boot menus
         run: |
-          7z x work/base.iso -o work/iso_root -y
+          mkdir -p work/iso_root
+          7z x work/base.iso -owork/iso_root -y
           find work/iso_root -maxdepth 3 \( -name "grub.cfg" -o -name "menu.lst" -o -name "isolinux.cfg" \) | tee work/boot_menus.txt
 
       - name: Inject compatibility flags into boot menus
         run: |
-          while IFS= read -r cfg; do
-            cp "$cfg" "$cfg.bak"
-            sed -i -E 's/(kernel \/android-[^[:space:]]+.*)/\1 nomodeset HWACCEL=0/g' "$cfg"
-          done < work/boot_menus.txt
-          cat work/boot_menus.txt
+          if [ -s work/boot_menus.txt ]; then
+            while IFS= read -r cfg; do
+              cp "$cfg" "$cfg.bak"
+              sed -i -E 's/(kernel \/android-[^[:space:]]+.*)/\1 nomodeset HWACCEL=0/g' "$cfg"
+            done < work/boot_menus.txt
+            cat work/boot_menus.txt
+          else
+            echo "Nenhum menu de arranque encontrado na profundidade 3."
+          fi
 
       - name: Repack test ISO
         run: |
