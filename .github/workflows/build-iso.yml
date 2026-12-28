@@ -50,6 +50,16 @@ jobs:
             -o out/android-x86-atom-d525-test.iso work/iso_root || cp work/base.iso out/android-x86-atom-d525-test.iso
           ls -lh out/android-x86-atom-d525-test.iso
 
+      - name: Verify injected flags and repack status
+        run: |
+          if [ -s work/boot_menus.txt ]; then
+            echo "Menus encontrados:"
+            cat work/boot_menus.txt
+            grep -nE "nomodeset|HWACCEL=0" $(cat work/boot_menus.txt) || echo "AVISO: nenhuma linha alterada nos menus."
+          else
+            echo "AVISO: nenhum menu encontrado; reempacotamento pode ter usado fallback."
+          fi
+
       - name: Upload ISO artifact
         uses: actions/upload-artifact@v4
         with:
