@@ -37,7 +37,7 @@ jobs:
             while IFS= read -r cfg; do
               cp "$cfg" "$cfg.bak"
               python3 - "$cfg" <<'PY'
-          import pathlib, re, sys
+          import pathlib, sys
 
           path = pathlib.Path(sys.argv[1])
           lines = path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
@@ -45,10 +45,13 @@ jobs:
           for line in lines:
               stripped = line.lstrip()
               if stripped.startswith(("append ", "linux ", "linux16 ", "linuxefi ", "kernel ")):
-                  if "nomodeset" not in line:
-                      line = re.sub(r'(\r?\n?)$', r' nomodeset\1', line)
-                  if "HWACCEL=0" not in line:
-                      line = re.sub(r'(\r?\n?)$', r' HWACCEL=0\1', line)
+                  nl = "\r\n" if line.endswith("\r\n") else ("\n" if line.endswith("\n") else "")
+                  body = line[: len(line) - len(nl)]
+                  if "nomodeset" not in body:
+                      body += " nomodeset"
+                  if "HWACCEL=0" not in body:
+                      body += " HWACCEL=0"
+                  line = body + nl
               out.append(line)
           path.write_text("".join(out), encoding="utf-8")
           PY
