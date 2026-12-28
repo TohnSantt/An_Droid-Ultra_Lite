@@ -29,25 +29,44 @@ jobs:
         run: |
           mkdir -p work/iso_root
           7z x work/base.iso -owork/iso_root -y
-          find work/iso_root -maxdepth 3 \( -name "grub.cfg" -o -name "menu.lst" -o -name "isolinux.cfg" \) | tee work/boot_menus.txt
+          find work/iso_root -maxdepth 4 \( -name "grub.cfg" -o -name "menu.lst" -o -name "isolinux.cfg" \) | sort -u | tee work/boot_menus.txt
 
       - name: Inject compatibility flags into boot menus
         run: |
           if [ -s work/boot_menus.txt ]; then
             while IFS= read -r cfg; do
               cp "$cfg" "$cfg.bak"
-              sed -i -E 's/(kernel \/android-[^[:space:]]+.*)/\1 nomodeset HWACCEL=0/g' "$cfg"
+              python3 - "$cfg" <<'PY'
+          import pathlib, re, sys
+
+          path = pathlib.Path(sys.argv[1])
+          lines = path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+          out = []
+          for line in lines:
+              stripped = line.lstrip()
+              if stripped.startswith(("append ", "linux ", "linux16 ", "linuxefi ", "kernel ")):
+                  if "nomodeset" not in line:
+                      line = re.sub(r'(\r?\n?)$', r' nomodeset\1', line)
+                  if "HWACCEL=0" not in line:
+                      line = re.sub(r'(\r?\n?)$', r' HWACCEL=0\1', line)
+              out.append(line)
+          path.write_text("".join(out), encoding="utf-8")
+          PY
             done < work/boot_menus.txt
-            cat work/boot_menus.txt
           else
-            echo "Nenhum menu de arranque encontrado na profundidade 3."
+            echo "Nenhum menu de arranque encontrado."
           fi
 
       - name: Repack test ISO
         run: |
-          xorriso -as mkisofs -R -J -b isolinux/isolinux.bin -c isolinux/boot.cat \
+          if xorriso -as mkisofs -R -J -b isolinux/isolinux.bin -c isolinux/boot.cat \
             -no-emul-boot -boot-load-size 4 -boot-info-table \
-            -o out/android-x86-atom-d525-test.iso work/iso_root || cp work/base.iso out/android-x86-atom-d525-test.iso
+            -o out/android-x86-atom-d525-test.iso work/iso_root; then
+            echo "REPACK_STATUS=xorriso_ok"
+          else
+            echo "REPACK_STATUS=fallback_base_iso"
+            cp work/base.iso out/android-x86-atom-d525-test.iso
+          fi
           ls -lh out/android-x86-atom-d525-test.iso
 
       - name: Verify injected flags and repack status
@@ -55,7 +74,7 @@ jobs:
           if [ -s work/boot_menus.txt ]; then
             echo "Menus encontrados:"
             cat work/boot_menus.txt
-            grep -nE "nomodeset|HWACCEL=0" $(cat work/boot_menus.txt) || echo "AVISO: nenhuma linha alterada nos menus."
+            grep -nHE "nomodeset|HWACCEL=0" $(cat work/boot_menus.txt) || echo "AVISO: nenhuma linha alterada nos menus."
           else
             echo "AVISO: nenhum menu encontrado; reempacotamento pode ter usado fallback."
           fi
